@@ -9,6 +9,8 @@ const DAY = 86_400_000;
 export interface Pass {
   uploaded: number;
   sessions: number;
+  /** Conversations the server is not taking right now (an agent switched off). Left as they are. */
+  paused: number;
   /** Conversations the server refused for a reason of its own (too large, unreadable). */
   refused: string[];
 }
@@ -28,7 +30,7 @@ export async function syncOnce(
 ): Promise<Pass> {
   const now = options.now ?? Date.now();
   const cutoff = now - options.backfillDays * DAY;
-  const pass: Pass = { uploaded: 0, sessions: 0, refused: [] };
+  const pass: Pass = { uploaded: 0, sessions: 0, paused: 0, refused: [] };
   for (const adapter of adapters) {
     for (const source of adapter.sources()) {
       const key = `${adapter.agent}:${source.id}`;
@@ -37,9 +39,15 @@ export async function syncOnce(
       if (known?.stamp === source.stamp) continue;
       const progress: Progress = known ?? { pos: 0, streamOffset: 0 };
       try {
-        pass.uploaded += await push(adapter, source.id, progress, api);
-        progress.stamp = source.stamp;
-        pass.sessions += 1;
+        const pushed = await push(adapter, source.id, progress, api);
+        pass.uploaded += pushed.sent;
+        if (pushed.paused) {
+          // Not marked as seen: it is sent when the server takes this agent again.
+          pass.paused += 1;
+        } else {
+          progress.stamp = source.stamp;
+          pass.sessions += 1;
+        }
       } catch (error) {
         if (error instanceof ApiError && !error.transient && !error.revoked) {
           pass.refused.push(`${key}: ${error.message}`);
@@ -55,21 +63,26 @@ export async function syncOnce(
   return pass;
 }
 
-/** Send one conversation until it is caught up. Returns the bytes uploaded. */
-async function push(adapter: Adapter, id: string, progress: Progress, api: Api): Promise<number> {
+/** Send one conversation until it is caught up, or the server says it is not taking it for now. */
+async function push(
+  adapter: Adapter,
+  id: string,
+  progress: Progress,
+  api: Api,
+): Promise<{ sent: number; paused: boolean }> {
   let sent = 0;
   let reset = false;
   let resyncs = 0;
   for (;;) {
     const chunk = adapter.read(id, progress.pos, CHUNK_BYTES);
-    if (!chunk) return sent;
+    if (!chunk) return { sent, paused: false };
     if (chunk.reset) {
       progress.streamOffset = 0;
       reset = true;
     }
     if (chunk.lines === '') {
       progress.pos = chunk.pos;
-      if (!chunk.more) return sent;
+      if (!chunk.more) return { sent, paused: false };
       continue;
     }
     const result = await api.upload({
@@ -79,12 +92,13 @@ async function push(adapter: Adapter, id: string, progress: Progress, api: Api):
       lines: chunk.lines,
       reset: reset || undefined,
     });
+    if (result.paused) return { sent, paused: true };
     if (result.accepted) {
       progress.streamOffset = result.next_offset;
       progress.pos = chunk.pos;
       sent += Buffer.byteLength(chunk.lines);
       reset = false;
-      if (!chunk.more) return sent;
+      if (!chunk.more) return { sent, paused: false };
       continue;
     }
     // The server holds something else than we think: start this conversation over, once.

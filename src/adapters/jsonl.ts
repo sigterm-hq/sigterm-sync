@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { shrinkLine } from './shrink.js';
 import type { Chunk } from './types.js';
 
 /** A line this long is dropped rather than held in memory. */
@@ -42,13 +43,11 @@ export function readLines(
     if (end < 0) return reset ? { lines: '', pos, more: false, reset } : null;
 
     const text = buf.subarray(0, end + 1).toString('utf8');
-    const kept = drop
-      ? text
-          .split('\n')
-          .filter((line) => line !== '' && !drop(line))
-          .map((line) => line + '\n')
-          .join('')
-      : text;
+    const kept = text
+      .split('\n')
+      .filter((line) => line !== '' && !(drop?.(line) ?? false))
+      .map((line) => shrinkLine(line) + '\n')
+      .join('');
     const next = pos + end + 1;
     return { lines: kept, pos: next, more: next < size, reset };
   } finally {

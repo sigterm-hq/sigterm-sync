@@ -27,6 +27,8 @@ export interface UploadBody {
 export interface UploadResult {
   next_offset: number;
   accepted: boolean;
+  /** Uploads of this agent are switched off for now; leave the session as it is and ask again later. */
+  paused?: boolean;
 }
 export interface AdapterHealth {
   agent: string;

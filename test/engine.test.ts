@@ -120,3 +120,29 @@ test('a revoked token is thrown to the caller', async () => {
     (error: ApiError) => error.revoked,
   );
 });
+
+test('an agent the server has paused is left as it is, and sent once it is taken again', async () => {
+  let paused = true;
+  const calls: UploadBody[] = [];
+  const held: Record<string, string> = {};
+  const api: Api = {
+    health: async () => {},
+    upload: async (body) => {
+      calls.push(body);
+      if (paused) return { next_offset: body.offset, accepted: false, paused: true };
+      held[body.local_id] = (held[body.local_id] ?? '') + body.lines;
+      return { next_offset: held[body.local_id]!.length, accepted: true };
+    },
+  };
+  const state = fresh();
+  const adapter = fake('a', 'one\n');
+  const first = await syncOnce([adapter], api, state, { backfillDays: 30 });
+  assert.equal(first.paused, 1);
+  assert.equal(first.sessions, 0);
+  assert.equal(state.sessions['claude:a']?.stamp, undefined);
+
+  paused = false;
+  const second = await syncOnce([adapter], api, state, { backfillDays: 30 });
+  assert.equal(second.sessions, 1);
+  assert.equal(held.a, 'one\n');
+});

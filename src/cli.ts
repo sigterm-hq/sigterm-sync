@@ -79,6 +79,7 @@ async function doSync() {
   state.lastSyncAt = Date.now();
   saveState(state);
   console.log(`Synced ${pass.sessions} session(s), ${pass.uploaded} bytes.`);
+  if (pass.paused > 0) console.log(`${pass.paused} session(s) wait: Sigterm has paused syncing for that agent.`);
   for (const refused of pass.refused) console.log(`Refused: ${refused}`);
 }
 

@@ -49,6 +49,7 @@ export async function run(config: Config, adapters: Adapter[]): Promise<void> {
       failures = 0;
       if (result.uploaded > 0) log(`synced ${result.sessions} session(s), ${result.uploaded} bytes`);
       for (const refused of result.refused) log(`refused: ${refused}`);
+      if (result.paused > 0) log(`${result.paused} session(s) wait: syncing is paused for that agent`);
     } catch (error) {
       if (error instanceof ApiError && error.revoked) {
         log('this computer was unpaired from the app; stopping. Run `sigterm-sync pair <code>` to pair again.');
