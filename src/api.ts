@@ -1,0 +1,77 @@
+import { VERSION } from './version.js';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+  /** The token was refused: this computer is no longer paired. */
+  get revoked() {
+    return this.status === 401;
+  }
+  /** Worth trying again later: a network failure or a server fault. */
+  get transient() {
+    return this.status === 0 || this.status >= 500 || this.status === 429;
+  }
+}
+
+export interface UploadBody {
+  agent: string;
+  local_id: string;
+  offset: number;
+  lines: string;
+  reset?: boolean;
+}
+export interface UploadResult {
+  next_offset: number;
+  accepted: boolean;
+}
+export interface AdapterHealth {
+  agent: string;
+  installed: boolean;
+  agent_version?: string;
+  readable: boolean;
+  problem?: string;
+}
+
+export interface Api {
+  upload(body: UploadBody): Promise<UploadResult>;
+  health(adapters: AdapterHealth[]): Promise<void>;
+}
+
+const call = async <T>(server: string, path: string, method: string, token: string | null, body?: unknown): Promise<T> => {
+  let response: Response;
+  try {
+    response = await fetch(`${server}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': `sigterm-sync/${VERSION}`,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (error) {
+    throw new ApiError(0, `cannot reach ${server}: ${(error as Error).message}`);
+  }
+  const text = await response.text();
+  if (!response.ok) throw new ApiError(response.status, text.slice(0, 300) || response.statusText);
+  return (text ? JSON.parse(text) : undefined) as T;
+};
+
+export const connect = (server: string, token: string): Api => ({
+  upload: (body) => call(server, '/building/sync/upload', 'PUT', token, body),
+  health: (adapters) =>
+    call(server, '/building/sync/health', 'POST', token, { cli_version: VERSION, adapters }),
+});
+
+export const pair = (server: string, code: string, name: string, os: string) =>
+  call<{ token: string; machine_id: string }>(server, '/building/sync/pair', 'POST', null, {
+    code,
+    name,
+    os,
+    cli_version: VERSION,
+  });
