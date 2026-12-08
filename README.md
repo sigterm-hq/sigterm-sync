@@ -15,4 +15,5 @@ sigterm-sync status                 # what it can read here, and how syncing is 
 - **What it reads:** `~/.claude/projects`, `~/.codex/sessions`, and opencode's database (`~/.local/share/opencode/opencode.db`, opened read-only). `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_DATA_HOME` are honoured.
 - **What it sends:** the session text as the agent wrote it (Claude's large request-log lines are left out). It sends only the last 30 days the first time, then everything new.
 - **If an agent changes its files:** `status` says what cannot be read, and the same report is sent to Sigterm so the format can be fixed on the server without you updating anything.
+- **Releases:** work happens on `develop`; merging into `main` publishes the version in `package.json` to npm.
 - Stop it with `sigterm-sync uninstall`; forget the pairing with `sigterm-sync unpair`.
