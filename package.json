@@ -3,17 +3,33 @@
   "version": "0.1.0",
   "description": "Sync your Claude Code, Codex and opencode sessions to Sigterm so you can read and continue them on your phone.",
   "type": "module",
-  "bin": { "sigterm-sync": "dist/src/cli.js" },
-  "files": ["dist/src"],
-  "engines": { "node": ">=22.5" },
+  "bin": {
+    "sigterm-sync": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "tsc && node --test \"dist/test/*.test.js\""
+    "test": "tsc && node --test \"dist/test/*.test.js\"",
+    "prepublishOnly": "npm run build && node --test \"dist/test/*.test.js\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "typescript": "^5.7.0"
   },
-  "license": "UNLICENSED"
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "opencode",
+    "sync",
+    "sigterm"
+  ],
+  "homepage": "https://sigtermapp.com",
+  "author": "Sigterm"
 }
