@@ -1,9 +1,11 @@
-# sigterm-sync
+# @sigterm-hq/sync
 
 Syncs your Claude Code, Codex and opencode sessions to Sigterm, so you can read them on your phone and continue them there.
 
+The package is `@sigterm-hq/sync`; the command it installs is `sigterm-sync`.
+
 ```
-npx sigterm-sync pair ABCD-1234     # the code is shown in the Sigterm app: Settings, Sync
+npx @sigterm-hq/sync pair ABCD-1234     # the code is shown in the Sigterm app: Settings, Sync
 sigterm-sync status                 # what it can read here, and how syncing is going
 ```
 

@@ -52,7 +52,7 @@ export async function run(config: Config, adapters: Adapter[]): Promise<void> {
       if (result.paused > 0) log(`${result.paused} session(s) wait: syncing is paused for that agent`);
     } catch (error) {
       if (error instanceof ApiError && error.revoked) {
-        log('this computer was unpaired from the app; stopping. Run `sigterm-sync pair <code>` to pair again.');
+        log('this computer was unpaired from the app; stopping. Run `npx @sigterm-hq/sync pair <code>` to pair again.');
         process.exit(0);
       }
       failures += 1;

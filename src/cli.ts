@@ -29,7 +29,7 @@ const flag = (args: string[], name: string): string | undefined => {
 function need() {
   const config = loadConfig();
   if (!config) {
-    console.error('Not paired yet. Open Sigterm, go to Settings, Sync, and run `sigterm-sync pair <code>`.');
+    console.error('Not paired yet. Open Sigterm, go to Settings, Sync, and run `npx @sigterm-hq/sync pair <code>`.');
     process.exit(1);
   }
   return config;
