@@ -1,4 +1,5 @@
-export type Agent = 'claude' | 'codex' | 'opencode';
+export const AGENTS = ['claude', 'codex', 'opencode'] as const;
+export type Agent = (typeof AGENTS)[number];
 
 /** One conversation an agent has on this computer. */
 export interface Source {

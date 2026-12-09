@@ -196,3 +196,47 @@ test('progress is saved after every chunk, so a pass cut short resumes where it 
   assert.equal(s.held.big, text);
   assert.equal(s.calls.filter((call) => call.offset === 0).length, 1);
 });
+
+test('a folder that is excluded is never sent, and sending it again is picked up when it is included', async () => {
+  const s = server();
+  const state = fresh();
+  const text = '{"type":"user","cwd":"/work/secret/app"}\nmore\n';
+  const options = { backfillDays: 30, exclude: ['/work/secret'] };
+  const first = await syncOnce([fake('a', text)], s.api, state, options);
+  assert.equal(s.calls.length, 0);
+  assert.equal(first.sessions, 0);
+  // Still nothing on the next pass: it is remembered as left out.
+  await syncOnce([fake('a', text)], s.api, state, options);
+  assert.equal(s.calls.length, 0);
+  // Including it again re-opens it.
+  await syncOnce([fake('a', text)], s.api, state, { backfillDays: 30, exclude: [] });
+  assert.equal(s.held.a, text);
+});
+
+test('a conversation already uploaded stops when its folder is later excluded', async () => {
+  const s = server();
+  const state = fresh();
+  const text = '{"cwd":"/work/p"}\nline\n';
+  await syncOnce([fake('a', text)], s.api, state, { backfillDays: 30 });
+  assert.equal(s.calls.length, 1);
+  await syncOnce([fake('a', text + 'new\n')], s.api, state, { backfillDays: 30, exclude: ['/work/p'] });
+  assert.equal(s.calls.length, 1);
+});
+
+test('an agent that is switched off is left alone', async () => {
+  const s = server();
+  await syncOnce([fake('a', 'x\n')], s.api, fresh(), { backfillDays: 30, disabledAgents: ['claude'] });
+  assert.equal(s.calls.length, 0);
+});
+
+test('progress is reported as conversations finish', async () => {
+  const s = server();
+  const seen: Array<[number, number]> = [];
+  await syncOnce(
+    [fake('a', 'one\n'), { ...fake('b', 'two\n'), agent: 'codex' as const }],
+    s.api,
+    fresh(),
+    { backfillDays: 30, onProgress: (work) => seen.push([work.done, work.total]) },
+  );
+  assert.deepEqual(seen, [[0, 2], [1, 2], [2, 2]]);
+});
