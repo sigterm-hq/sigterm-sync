@@ -42,3 +42,13 @@ The package is `@sigterm-hq/sync`; the command it installs is `sigterm-sync`. `p
 - **Windows:** the Task Scheduler service is new and has not been tested on a real Windows machine yet; `doctor` and `status` will say if it is not running.
 - **Updating:** `sigterm-sync update`, or `npm install -g @sigterm-hq/sync@latest`. A global install's background sync notices the new version on disk and restarts itself within a minute; `status` says if it is still on an older one. An `npx` copy is replaced by a global install.
 - `SIGTERM_SYNC_NO_UPDATE_CHECK=1` turns off the once-a-day check for a newer version.
+
+## Security
+
+- **Your token** is stored in `~/.sigterm-sync/config.json`, readable only by you (mode 0600, in a 0700 folder). It only opens Sigterm's sync routes: it cannot read your account, and removing the computer in the app revokes it at once.
+- **Network:** everything goes over https. The token is never sent over plain `http://` (except to a server on this same computer), and `pair --server` warns loudly when the address is not Sigterm's own.
+- **Reads only the agents' own folders, read-only.** It follows no symlinks, never writes to an agent's files, and opens opencode's database read-only.
+- **No dependencies.** The package has none at runtime, and each release is published from CI with an npm provenance statement, so you can check which commit a version was built from.
+- **What the server gives back is treated as untrusted** before it reaches your terminal or a service file.
+- Found a problem? See [SECURITY.md](SECURITY.md).
+
