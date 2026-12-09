@@ -2,7 +2,7 @@
 
 export const COMMANDS = [
   'pair', 'status', 'doctor', 'sync', 'run', 'install', 'stop', 'pause', 'resume',
-  'logs', 'exclude', 'include', 'agents', 'unpair', 'completions', 'help',
+  'logs', 'exclude', 'include', 'agents', 'update', 'unpair', 'completions', 'help',
 ];
 
 const bash = () => `_sigterm_sync() {
