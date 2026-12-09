@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateDir } from './paths.js';
 import { proxyEnv } from './proxy.js';
+import { isPlainValue, powershellPath, systemdPath } from './security.js';
 
 const LABEL = 'app.sigterm.sync';
 const TASK = 'SigtermSync';
@@ -48,17 +49,19 @@ export function unit(
   logFile: string,
   extra: Record<string, string> = {},
 ): string {
+  // A value with a line break could add a directive of its own to the file: it is left out.
   const env = Object.entries({ SIGTERM_SYNC_HOME: home, ...extra })
-    .map(([key, value]) => `Environment="${key}=${value.replaceAll('"', '')}"`)
+    .filter(([key, value]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && isPlainValue(value))
+    .map(([key, value]) => `Environment="${key}=${systemdPath(value.replaceAll('"', ''))}"`)
     .join('\n');
   return `[Unit]
 Description=Sigterm transcript sync
 
 [Service]
-ExecStart="${node}" "${script}" run
+ExecStart="${systemdPath(node)}" "${systemdPath(script)}" run
 ${env}
-StandardOutput=append:${logFile}
-StandardError=append:${logFile}
+StandardOutput=append:${systemdPath(logFile)}
+StandardError=append:${systemdPath(logFile)}
 Restart=always
 RestartSec=10
 
@@ -69,7 +72,7 @@ WantedBy=default.target
 
 /** The command line Task Scheduler runs on Windows: hidden, so no console window opens at login. */
 export function windowsCommand(node: string, script: string): string {
-  return `powershell.exe -NoProfile -WindowStyle Hidden -Command "& '${node}' '${script}' run"`;
+  return `powershell.exe -NoProfile -WindowStyle Hidden -Command "& '${powershellPath(node)}' '${powershellPath(script)}' run"`;
 }
 
 export type ServiceState = 'running' | 'stopped' | 'not-installed' | 'unsupported';

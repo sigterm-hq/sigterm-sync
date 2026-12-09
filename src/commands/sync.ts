@@ -29,6 +29,7 @@ export async function doSync(): Promise<void> {
     },
   });
   state.lastSyncAt = Date.now();
+  state.lastError = undefined;
   state.working = undefined;
   saveState(state);
   if (live) process.stdout.write(`\r${clearLine}`);

@@ -50,3 +50,45 @@ test('ordinary text is left exactly as it was', () => {
     assert.equal(redact(line), line);
   }
 });
+
+test('a secret assigned to a secret-sounding name goes, code and placeholders stay', () => {
+  const secrets = [
+    'export API_KEY=abcdef1234567890abcd and go',
+    '{"password": "hunter2hunter2hunter2"}',
+    'DATABASE_PASSWORD=s3cr3tvalue12345\\nnext',
+  ];
+  for (const text of secrets) {
+    const out = redact(json(text));
+    assert.ok(out.includes('[redacted]'), text);
+    assert.doesNotThrow(() => JSON.parse(out));
+  }
+  for (const text of [
+    'const callback_token = crypto.randomBytes(32).toString("hex")',
+    'const QASE_TOKEN = process.env.QASE_API_TOKEN',
+    'GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}',
+    'api_key = <your-api-key-here-123456>',
+    'TOKEN_LIMIT=1000000000000',
+    'password=xxxxxxxxxxxxxxxx',
+    'native_token_address: "0x1111111111111111111111111111111111111111"',
+    'the secret_key is stored in vault',
+  ]) {
+    const line = json(text);
+    assert.equal(redact(line), line, text);
+  }
+});
+
+test('a line that is one enormous blob is handled in linear time', () => {
+  const blob = 'a1'.repeat(1_500_000);
+  for (const line of [
+    blob,
+    `token=${blob}`,
+    `://${blob}`,
+    `${blob}://${blob}`,
+    `${'x'.repeat(900_000)}TOKEN${'='.repeat(100)}`,
+    `-----BEGIN PRIVATE KEY-----${blob}`,
+  ]) {
+    const started = Date.now();
+    redact(line);
+    assert.ok(Date.now() - started < 2000, `slow on a ${line.length}-character line`);
+  }
+});

@@ -3,6 +3,7 @@ import { serviceState } from '../service.js';
 import { globalCommand, installKind, installLatest } from '../selfupdate.js';
 import { loadState, saveState } from '../state.js';
 import { bold, green, grey, red, yellow } from '../ui/term.js';
+import { cleanVersion } from '../security.js';
 import { isNewer } from '../update.js';
 import { VERSION } from '../version.js';
 import { has } from './shared.js';
@@ -12,7 +13,7 @@ async function latestNow(): Promise<string | undefined> {
   try {
     const response = await fetch('https://registry.npmjs.org/@sigterm-hq%2Fsync/latest', { signal: AbortSignal.timeout(8000) });
     const body = (await response.json()) as { version?: string };
-    return typeof body.version === 'string' ? body.version : undefined;
+    return cleanVersion(body.version);
   } catch {
     return undefined;
   }
