@@ -138,7 +138,11 @@ async function push(
       complete: !chunk.more,
     });
     if (result.paused) return { sent, paused: true };
-    if (result.accepted) {
+    // The reply to an earlier try of this very chunk was lost: the server already holds it, and
+    // says it is at the end of it. Taking that as "accepted" saves starting the conversation over.
+    const bytes = Buffer.byteLength(chunk.lines);
+    const alreadyThere = !result.accepted && !reset && result.next_offset === progress.streamOffset + bytes;
+    if (result.accepted || alreadyThere) {
       progress.streamOffset = result.next_offset;
       progress.pos = chunk.pos;
       sent += Buffer.byteLength(chunk.lines);

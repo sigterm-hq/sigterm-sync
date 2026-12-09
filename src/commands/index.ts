@@ -6,6 +6,7 @@ import { doDoctor, doStatus } from './inspect.js';
 import { doPair } from './pair.js';
 import { doAgents, doExclude, doInclude } from './privacy.js';
 import { doRun, doSync } from './sync.js';
+import { doUpdate } from './update.js';
 
 export interface Command {
   name: string;
@@ -88,6 +89,16 @@ export const COMMANDS: Command[] = [
     summary: 'Switch an agent on or off',
     usage: 'sigterm-sync agents [on|off <claude|codex|opencode>]',
     run: doAgents,
+  },
+  {
+    name: 'update',
+    summary: 'Install the newest version and restart the background sync',
+    usage: 'sigterm-sync update [--no-service]',
+    details: [
+      'Works from a global install or from npx (which it replaces with a global install).',
+      'A global install also updates itself in the background after `npm install -g`.',
+    ],
+    run: doUpdate,
   },
   { name: 'unpair', summary: "Forget this computer's pairing", usage: 'sigterm-sync unpair', details: ['Also remove the computer in the app (Settings, Sync).'], run: () => doUnpair() },
   { name: 'completions', summary: 'Shell completions', usage: 'sigterm-sync completions <bash|zsh|fish>', run: doCompletions },

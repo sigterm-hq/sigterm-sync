@@ -42,6 +42,8 @@ export interface State {
   lastError?: string;
   lastHealthAt?: number;
   working?: Working;
+  /** The background service that last started: what it runs, so `status` can say it is out of date. */
+  daemon?: { version: string; pid: number; startedAt: number };
   /** The exclusion list the `skipped` marks were made under. */
   excludeStamp?: string;
   /** The newest version npm reported, and when it was asked. */

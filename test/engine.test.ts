@@ -240,3 +240,28 @@ test('progress is reported as conversations finish', async () => {
   );
   assert.deepEqual(seen, [[0, 2], [1, 2], [2, 2]]);
 });
+
+test('a chunk the server already holds, whose reply was lost, is not sent over again', async () => {
+  const s = server();
+  const state = fresh();
+  const text = 'z'.repeat(2_000_000);
+  let lost = false;
+  const flaky: Api = {
+    ...s.api,
+    async upload(body) {
+      const result = await s.api.upload(body);
+      // The first chunk lands, but the answer never arrives: the next try finds it already there.
+      if (!lost && body.offset === 0) {
+        lost = true;
+        throw new ApiError(0, 'reply lost');
+      }
+      return result;
+    },
+  };
+  await assert.rejects(syncOnce([fake('big', text)], flaky, state, { backfillDays: 30 }));
+  await syncOnce([fake('big', text)], s.api, state, { backfillDays: 30 });
+  assert.equal(s.held.big, text);
+  // The retry of the first chunk was recognised, not answered by starting over from a reset.
+  assert.equal(s.calls.filter((call) => call.offset === 0).length, 2);
+  assert.ok(s.calls.every((call) => !call.reset));
+});
