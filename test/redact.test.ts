@@ -92,3 +92,68 @@ test('a line that is one enormous blob is handled in linear time', () => {
     assert.ok(Date.now() - started < 2000, `slow on a ${line.length}-character line`);
   }
 });
+
+const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4ifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+
+test('a JWT assigned to a token name is taken out whole, not cut at its first dot', () => {
+  for (const text of [`token=${JWT}`, `{"access_token": "${JWT}"}`, `Authorization: Bearer ${JWT}`, `API_KEY=abcdef1234567890.${'z9'.repeat(20)}.tail12345`]) {
+    const out = redact(json(text));
+    assert.ok(!out.includes('SflKxwRJ'), text);
+    assert.ok(!out.includes('eyJzdWIi'), text);
+    assert.ok(!out.includes('z9z9z9'), text);
+    assert.doesNotThrow(() => JSON.parse(out));
+  }
+});
+
+test('private keys are taken out however many there are and wherever they stop', () => {
+  const key = (label: string) => `-----BEGIN ${label}-----\\nMIIEvQIBADANBgkq\\nabc\\n-----END ${label}-----`;
+  const out = redact(`{"a":"${key('PRIVATE KEY')} between ${key('RSA PRIVATE KEY')} after"}`);
+  assert.ok(!out.includes('MIIEvQ'));
+  assert.ok(out.includes('between') && out.includes('after'));
+  assert.doesNotThrow(() => JSON.parse(out));
+  // A block cut off with no END line goes to the end of its string, not further.
+  const cut = redact('{"a":"-----BEGIN PRIVATE KEY-----\\nMIIEvQ","b":"keep me"}');
+  assert.ok(!cut.includes('MIIEvQ'));
+  assert.ok(cut.includes('keep me'));
+  assert.ok(!redact('{"a":"-----BEGIN PGP PRIVATE KEY BLOCK-----\\nlQOY\\n-----END PGP PRIVATE KEY BLOCK-----"}').includes('lQOY'));
+  // A public key or a certificate is not a secret.
+  const cert = '{"a":"-----BEGIN CERTIFICATE-----\\nMIIC\\n-----END CERTIFICATE-----"}';
+  assert.equal(redact(cert), cert);
+});
+
+test('every pattern is linear on the input that is worst for it', () => {
+  const N = 1_500_000;
+  const repeat = (unit: string) => unit.repeat(Math.ceil(N / unit.length));
+  const worst: Array<[string, string]> = [
+    ['sk-', 'sk-'],
+    ['sk-ant-', 'sk-ant-'],
+    ['sgs_', 'sgs_'],
+    ['glpat-', 'glpat-'],
+    ['gh', 'ghp_'],
+    ['github_pat_', 'github_pat_'],
+    ['xox', 'xoxb-'],
+    ['eyJ', 'eyJ'],
+    ['eyJ pair', 'eyJa1b2c3d4e5.'],
+    ['hf_', 'hf_'],
+    ['SG.', 'SG.'],
+    ['Bearer', 'Bearer a'],
+    ['Basic', 'Basic a'],
+    ['://', 'a://'],
+    ['://:', 'a://b:'],
+    ['named', 'token='],
+    ['named digit', 'token=a1'],
+    ['named colon', 'api_key: '],
+    ['BEGIN no END', '-----BEGIN PRIVATE KEY-----'],
+    ['BEGIN other', '-----BEGIN CERTIFICATE-----'],
+    ['BEGIN with quotes', '-----BEGIN PRIVATE KEY-----"'],
+    ['AKIA', 'AKIA'],
+    ['mixed', 'sk-ghp_token=eyJ://-----BEGIN '],
+  ];
+  for (const [name, unit] of worst) {
+    const line = repeat(unit);
+    const started = Date.now();
+    redact(line);
+    const took = Date.now() - started;
+    assert.ok(took < 1500, `${name}: ${took} ms on ${line.length} characters`);
+  }
+});
