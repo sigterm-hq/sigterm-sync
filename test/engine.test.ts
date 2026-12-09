@@ -146,3 +146,97 @@ test('an agent the server has paused is left as it is, and sent once it is taken
   assert.equal(second.sessions, 1);
   assert.equal(held.a, 'one\n');
 });
+
+test('the newest conversations go first, across every agent', async () => {
+  const s = server();
+  const old = fake('old', 'a\n', Date.now() - 5 * DAY);
+  const recent = fake('recent', 'b\n', Date.now() - 1000);
+  const middle: Adapter = { ...fake('middle', 'c\n', Date.now() - DAY), agent: 'codex' };
+  await syncOnce([old, middle, recent], s.api, fresh(), { backfillDays: 30 });
+  assert.deepEqual(
+    s.calls.map((call) => call.local_id),
+    ['recent', 'middle', 'old'],
+  );
+});
+
+test('only the last chunk of a send says it is the last', async () => {
+  const s = server();
+  const text = 'x'.repeat(4_000_000);
+  await syncOnce([fake('big', text)], s.api, fresh(), { backfillDays: 30 });
+  const flags = s.calls.map((call) => call.complete);
+  assert.ok(flags.length >= 3);
+  assert.deepEqual(flags.slice(0, -1).every((flag) => flag === false), true);
+  assert.equal(flags[flags.length - 1], true);
+});
+
+test('progress is saved after every chunk, so a pass cut short resumes where it was', async () => {
+  const s = server();
+  const state = fresh();
+  const saved: number[] = [];
+  const cut: Api = {
+    ...s.api,
+    async upload(body) {
+      // The third chunk never gets through, as when the process is killed.
+      if (s.calls.length === 2) throw new Error('killed');
+      return s.api.upload(body);
+    },
+  };
+  const text = 'y'.repeat(4_000_000);
+  await assert.rejects(
+    syncOnce([fake('big', text)], cut, state, {
+      backfillDays: 30,
+      persist: () => saved.push(state.sessions['claude:big']?.streamOffset ?? -1),
+    }),
+  );
+  // Two chunks went through and were each saved, with the offset the server now holds.
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1], s.held.big?.length);
+  // The next pass continues from there instead of starting over.
+  await syncOnce([fake('big', text)], s.api, state, { backfillDays: 30 });
+  assert.equal(s.held.big, text);
+  assert.equal(s.calls.filter((call) => call.offset === 0).length, 1);
+});
+
+test('a folder that is excluded is never sent, and sending it again is picked up when it is included', async () => {
+  const s = server();
+  const state = fresh();
+  const text = '{"type":"user","cwd":"/work/secret/app"}\nmore\n';
+  const options = { backfillDays: 30, exclude: ['/work/secret'] };
+  const first = await syncOnce([fake('a', text)], s.api, state, options);
+  assert.equal(s.calls.length, 0);
+  assert.equal(first.sessions, 0);
+  // Still nothing on the next pass: it is remembered as left out.
+  await syncOnce([fake('a', text)], s.api, state, options);
+  assert.equal(s.calls.length, 0);
+  // Including it again re-opens it.
+  await syncOnce([fake('a', text)], s.api, state, { backfillDays: 30, exclude: [] });
+  assert.equal(s.held.a, text);
+});
+
+test('a conversation already uploaded stops when its folder is later excluded', async () => {
+  const s = server();
+  const state = fresh();
+  const text = '{"cwd":"/work/p"}\nline\n';
+  await syncOnce([fake('a', text)], s.api, state, { backfillDays: 30 });
+  assert.equal(s.calls.length, 1);
+  await syncOnce([fake('a', text + 'new\n')], s.api, state, { backfillDays: 30, exclude: ['/work/p'] });
+  assert.equal(s.calls.length, 1);
+});
+
+test('an agent that is switched off is left alone', async () => {
+  const s = server();
+  await syncOnce([fake('a', 'x\n')], s.api, fresh(), { backfillDays: 30, disabledAgents: ['claude'] });
+  assert.equal(s.calls.length, 0);
+});
+
+test('progress is reported as conversations finish', async () => {
+  const s = server();
+  const seen: Array<[number, number]> = [];
+  await syncOnce(
+    [fake('a', 'one\n'), { ...fake('b', 'two\n'), agent: 'codex' as const }],
+    s.api,
+    fresh(),
+    { backfillDays: 30, onProgress: (work) => seen.push([work.done, work.total]) },
+  );
+  assert.deepEqual(seen, [[0, 2], [1, 2], [2, 2]]);
+});

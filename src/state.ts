@@ -9,6 +9,12 @@ export interface Config {
   name: string;
   /** How far back a conversation never synced before is picked up. */
   backfillDays: number;
+  /** Syncing is switched off for now; the pairing and the service stay. */
+  paused?: boolean;
+  /** Folders whose conversations are never sent (and everything inside them). */
+  exclude?: string[];
+  /** Agents the person switched off. */
+  disabledAgents?: string[];
 }
 
 /** Where each conversation stands: how far it was read, and how many bytes the server holds. */
@@ -16,6 +22,18 @@ export interface Progress {
   pos: number;
   streamOffset: number;
   stamp?: string;
+  /** The folder the conversation belongs to, once its first lines were read. */
+  cwd?: string;
+  /** Left out on purpose (an excluded folder); looked at again if the exclusions change. */
+  skipped?: boolean;
+}
+
+/** How far a pass has got, for `status` to show while it runs. */
+export interface Working {
+  done: number;
+  total: number;
+  bytes: number;
+  at: number;
 }
 
 export interface State {
@@ -23,6 +41,11 @@ export interface State {
   lastSyncAt?: number;
   lastError?: string;
   lastHealthAt?: number;
+  working?: Working;
+  /** The exclusion list the `skipped` marks were made under. */
+  excludeStamp?: string;
+  /** The newest version npm reported, and when it was asked. */
+  update?: { latest: string; checkedAt: number };
 }
 
 const read = <T>(path: string, fallback: T): T => {

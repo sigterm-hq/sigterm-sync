@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cliVersion } from './detect.js';
-import { shrinkLine } from './shrink.js';
+import { prepareLine } from './prepare.js';
 import type { Adapter, Chunk, Probe, Source } from './types.js';
 
 /** The tables and columns the reader on the server depends on. Anything else means a new schema. */
@@ -103,7 +103,7 @@ export async function opencodeAdapter(path = opencodeDb()): Promise<Adapter> {
       let cursor = pos;
       let taken = 0;
       for (const row of rows) {
-        const line = shrinkLine(
+        const line = prepareLine(
           JSON.stringify({ table: 'session_message', row: { ...row, data: parseData(row.data ?? null) } }),
         );
         if (taken > 0 && bytes + line.length > maxBytes) break;
