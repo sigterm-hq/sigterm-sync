@@ -21,6 +21,7 @@ The package is `@sigterm-hq/sync`; the command it installs is `sigterm-sync`. `p
 | `stop` | Stop syncing and do not start it at login |
 | `exclude <folder>` / `include <folder>` | Never send sessions from a folder (and everything inside it) |
 | `agents [on\|off <agent>]` | Switch Claude Code, Codex or opencode on or off |
+| `update` | Install the newest version and restart the background sync |
 | `install`, `run`, `unpair` | Start the service, run in the foreground, forget this computer |
 | `completions <bash\|zsh\|fish>` | Shell completions |
 
@@ -39,4 +40,5 @@ The package is `@sigterm-hq/sync`; the command it installs is `sigterm-sync`. `p
 - **Node 22.5 or newer.** A proxy in `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY`) is used on Node 22.21 or newer.
 - **Releases:** work happens on `develop`; merging into `main` publishes the version in `package.json` to npm.
 - **Windows:** the Task Scheduler service is new and has not been tested on a real Windows machine yet; `doctor` and `status` will say if it is not running.
+- **Updating:** `sigterm-sync update`, or `npm install -g @sigterm-hq/sync@latest`. A global install's background sync notices the new version on disk and restarts itself within a minute; `status` says if it is still on an older one. An `npx` copy is replaced by a global install.
 - `SIGTERM_SYNC_NO_UPDATE_CHECK=1` turns off the once-a-day check for a newer version.

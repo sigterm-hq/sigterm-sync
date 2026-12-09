@@ -77,9 +77,11 @@ export async function doStatus(args: string[]): Promise<void> {
   }
   console.log(`  ${green('●')} Paired as ${bold(config.name)}`);
   const running = service === 'running';
+  const stale = running && state.daemon && state.daemon.version !== VERSION ? state.daemon.version : undefined;
   const dot = config.paused ? yellow('●') : running ? green('●') : yellow('○');
   const word = config.paused ? `paused  ${grey('(sigterm-sync resume)')}` : STATE_WORDS[service];
   console.log(`  ${dot} Background sync ${word}`);
+  if (stale) console.log(`  ${yellow('!')} The background sync is still on ${stale}; ${bold('sigterm-sync update')} switches it to ${VERSION}`);
   if (work) console.log(`  ${green('↑')} Syncing ${work.done} of ${work.total} sessions`);
   console.log('');
   for (const entry of agents) {
@@ -155,7 +157,11 @@ export async function doDoctor(): Promise<void> {
     }
     const service = serviceState();
     if (config.paused) add('warn', 'Syncing is paused', 'Run `sigterm-sync resume`.');
-    else if (service === 'running') add('ok', 'Background sync is running');
+    else if (service === 'running') {
+      const on = loadState().daemon?.version;
+      if (on && on !== VERSION) add('warn', `Background sync is still running ${on}, this is ${VERSION}`, 'Run `sigterm-sync update`.');
+      else add('ok', 'Background sync is running');
+    }
     else add('fail', `Background sync is ${STATE_WORDS[service]}`, 'Run `sigterm-sync install` to start it.');
   }
   const state = loadState();

@@ -71,8 +71,23 @@ const call = async <T>(server: string, path: string, method: string, token: stri
   return (text ? JSON.parse(text) : undefined) as T;
 };
 
+const RETRY_WAITS_MS = [1_000, 4_000];
+
+/** Try again after a short wait when the network or the server hiccups; anything else is final. */
+export async function withRetries<T>(attempt: () => Promise<T>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<T> {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await attempt();
+    } catch (error) {
+      const pause = RETRY_WAITS_MS[tries];
+      if (pause === undefined || !(error instanceof ApiError) || !error.transient) throw error;
+      await wait(pause);
+    }
+  }
+}
+
 export const connect = (server: string, token: string): Api => ({
-  upload: (body) => call(server, '/building/sync/upload', 'PUT', token, body),
+  upload: (body) => withRetries(() => call(server, '/building/sync/upload', 'PUT', token, body)),
   health: (adapters) =>
     call(server, '/building/sync/health', 'POST', token, { cli_version: VERSION, adapters }),
 });

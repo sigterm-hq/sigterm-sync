@@ -5,7 +5,9 @@ import type { Adapter } from './adapters/types.js';
 import { ApiError, connect } from './api.js';
 import { syncOnce } from './engine.js';
 import { healthOf } from './health.js';
+import { replacedOnDisk } from './selfupdate.js';
 import { loadConfig, loadState, saveState, type Config } from './state.js';
+import { VERSION } from './version.js';
 
 const RESCAN_MS = 30_000;
 const DEBOUNCE_MS = 2_000;
@@ -43,6 +45,9 @@ export async function run(config: Config, adapters: Adapter[]): Promise<void> {
   trimLog();
   const api = connect(config.server, config.token);
   const state = loadState();
+  // What this service runs, so `status` can say when it is behind the installed version.
+  state.daemon = { version: VERSION, pid: process.pid, startedAt: Date.now() };
+  saveState(state);
   let failures = 0;
   let timer: NodeJS.Timeout | undefined;
   let running = false;
@@ -55,6 +60,13 @@ export async function run(config: Config, adapters: Adapter[]): Promise<void> {
     }
     running = true;
     try {
+      // Updated underneath us (`npm install -g`): stop, and the service manager starts the new code.
+      const newer = await replacedOnDisk();
+      if (newer) {
+        log(`version ${newer} was installed; restarting to use it`);
+        saveState(state);
+        process.exit(0);
+      }
       if (Date.now() - (state.lastHealthAt ?? 0) > HEALTH_EVERY_MS && (await reportHealth(config, adapters))) {
         state.lastHealthAt = Date.now();
       }
