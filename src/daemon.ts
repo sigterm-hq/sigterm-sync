@@ -43,7 +43,10 @@ export async function run(config: Config, adapters: Adapter[]): Promise<void> {
       if (Date.now() - (state.lastHealthAt ?? 0) > HEALTH_EVERY_MS && (await reportHealth(config, adapters))) {
         state.lastHealthAt = Date.now();
       }
-      const result = await syncOnce(adapters, api, state, { backfillDays: config.backfillDays });
+      const result = await syncOnce(adapters, api, state, {
+        backfillDays: config.backfillDays,
+        persist: () => saveState(state),
+      });
       state.lastSyncAt = Date.now();
       state.lastError = undefined;
       failures = 0;

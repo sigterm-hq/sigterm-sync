@@ -146,3 +146,53 @@ test('an agent the server has paused is left as it is, and sent once it is taken
   assert.equal(second.sessions, 1);
   assert.equal(held.a, 'one\n');
 });
+
+test('the newest conversations go first, across every agent', async () => {
+  const s = server();
+  const old = fake('old', 'a\n', Date.now() - 5 * DAY);
+  const recent = fake('recent', 'b\n', Date.now() - 1000);
+  const middle: Adapter = { ...fake('middle', 'c\n', Date.now() - DAY), agent: 'codex' };
+  await syncOnce([old, middle, recent], s.api, fresh(), { backfillDays: 30 });
+  assert.deepEqual(
+    s.calls.map((call) => call.local_id),
+    ['recent', 'middle', 'old'],
+  );
+});
+
+test('only the last chunk of a send says it is the last', async () => {
+  const s = server();
+  const text = 'x'.repeat(4_000_000);
+  await syncOnce([fake('big', text)], s.api, fresh(), { backfillDays: 30 });
+  const flags = s.calls.map((call) => call.complete);
+  assert.ok(flags.length >= 3);
+  assert.deepEqual(flags.slice(0, -1).every((flag) => flag === false), true);
+  assert.equal(flags[flags.length - 1], true);
+});
+
+test('progress is saved after every chunk, so a pass cut short resumes where it was', async () => {
+  const s = server();
+  const state = fresh();
+  const saved: number[] = [];
+  const cut: Api = {
+    ...s.api,
+    async upload(body) {
+      // The third chunk never gets through, as when the process is killed.
+      if (s.calls.length === 2) throw new Error('killed');
+      return s.api.upload(body);
+    },
+  };
+  const text = 'y'.repeat(4_000_000);
+  await assert.rejects(
+    syncOnce([fake('big', text)], cut, state, {
+      backfillDays: 30,
+      persist: () => saved.push(state.sessions['claude:big']?.streamOffset ?? -1),
+    }),
+  );
+  // Two chunks went through and were each saved, with the offset the server now holds.
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1], s.held.big?.length);
+  // The next pass continues from there instead of starting over.
+  await syncOnce([fake('big', text)], s.api, state, { backfillDays: 30 });
+  assert.equal(s.held.big, text);
+  assert.equal(s.calls.filter((call) => call.offset === 0).length, 1);
+});

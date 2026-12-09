@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { VERSION } from './version.js';
 
 export class ApiError extends Error {
@@ -23,6 +24,8 @@ export interface UploadBody {
   offset: number;
   lines: string;
   reset?: boolean;
+  /** The last chunk of this send. */
+  complete?: boolean;
 }
 export interface UploadResult {
   next_offset: number;
@@ -46,15 +49,19 @@ export interface Api {
 const call = async <T>(server: string, path: string, method: string, token: string | null, body?: unknown): Promise<T> => {
   let response: Response;
   try {
+    // Session text is repetitive and uplinks are slow: a big body goes gzipped (about 5x smaller).
+    const json = body === undefined ? undefined : JSON.stringify(body);
+    const packed = json !== undefined && json.length > 1024 ? gzipSync(json) : undefined;
     response = await fetch(`${server}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
         'user-agent': `sigterm-sync/${VERSION}`,
+        ...(packed ? { 'content-encoding': 'gzip' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
+      body: packed ?? json,
+      signal: AbortSignal.timeout(120_000),
     });
   } catch (error) {
     throw new ApiError(0, `cannot reach ${server}: ${(error as Error).message}`);

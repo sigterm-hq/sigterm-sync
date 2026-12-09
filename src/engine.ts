@@ -26,20 +26,28 @@ export async function syncOnce(
   adapters: Adapter[],
   api: Api,
   state: State,
-  options: { backfillDays: number; now?: number },
+  options: { backfillDays: number; now?: number; persist?: () => void },
 ): Promise<Pass> {
   const now = options.now ?? Date.now();
   const cutoff = now - options.backfillDays * DAY;
   const pass: Pass = { uploaded: 0, sessions: 0, paused: 0, refused: [] };
-  for (const adapter of adapters) {
-    for (const source of adapter.sources()) {
+  // Newest first, across every agent: what the person was just doing is on their phone first, and
+  // a long backlog of one agent does not keep the others waiting behind it.
+  const work = adapters
+    .flatMap((adapter) => adapter.sources().map((source) => ({ adapter, source })))
+    .sort((a, b) => b.source.modified - a.source.modified);
+  {
+    for (const { adapter, source } of work) {
       const key = `${adapter.agent}:${source.id}`;
       const known = state.sessions[key];
       if (!known && source.modified < cutoff) continue;
       if (known?.stamp === source.stamp) continue;
       const progress: Progress = known ?? { pos: 0, streamOffset: 0 };
+      // Recorded before the first chunk goes, so progress that is saved along the way (below) has a
+      // place to live: a pass that is cut short resumes where it was, not from the top.
+      state.sessions[key] = progress;
       try {
-        const pushed = await push(adapter, source.id, progress, api);
+        const pushed = await push(adapter, source.id, progress, api, options.persist);
         pass.uploaded += pushed.sent;
         if (pushed.paused) {
           // Not marked as seen: it is sent when the server takes this agent again.
@@ -69,6 +77,7 @@ async function push(
   id: string,
   progress: Progress,
   api: Api,
+  persist?: () => void,
 ): Promise<{ sent: number; paused: boolean }> {
   let sent = 0;
   let reset = false;
@@ -91,6 +100,8 @@ async function push(
       offset: progress.streamOffset,
       lines: chunk.lines,
       reset: reset || undefined,
+      // The last chunk of this send: the server rebuilds the transcript once, not on every chunk.
+      complete: !chunk.more,
     });
     if (result.paused) return { sent, paused: true };
     if (result.accepted) {
@@ -98,6 +109,7 @@ async function push(
       progress.pos = chunk.pos;
       sent += Buffer.byteLength(chunk.lines);
       reset = false;
+      persist?.();
       if (!chunk.more) return { sent, paused: false };
       continue;
     }
