@@ -1,6 +1,6 @@
 {
   "name": "@sigterm-hq/sync",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Sync your Claude Code, Codex and opencode sessions to Sigterm so you can read and continue them on your phone.",
   "type": "module",
   "bin": {
