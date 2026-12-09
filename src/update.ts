@@ -1,4 +1,5 @@
 import type { State } from './state.js';
+import { cleanVersion } from './security.js';
 import { VERSION } from './version.js';
 
 const DAY = 86_400_000;
@@ -25,7 +26,8 @@ export async function updateAvailable(state: State, now = Date.now()): Promise<s
     try {
       const response = await fetch(REGISTRY, { signal: AbortSignal.timeout(1500) });
       const body = (await response.json()) as { version?: string };
-      if (typeof body.version === 'string') state.update = { latest: body.version, checkedAt: now };
+      const latest = cleanVersion(body.version);
+      if (latest) state.update = { latest, checkedAt: now };
     } catch {
       return state.update && isNewer(state.update.latest, VERSION) ? state.update.latest : undefined;
     }

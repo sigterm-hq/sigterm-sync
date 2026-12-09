@@ -7,10 +7,12 @@ import { bold, dim, grey } from '../ui/term.js';
 import { updateAvailable } from '../update.js';
 import { DEFAULT_SERVER, VERSION } from '../version.js';
 import { confirm, flag, has } from './shared.js';
+import { checkServer, isOwnServer } from '../security.js';
 
 const CONSENT = `
   Sigterm Sync uploads your coding-agent sessions (Claude Code, Codex, opencode) from the last
-  30 days, and new ones as you work, so you can read and continue them in the Sigterm app.
+  30 days, and new ones as you work, so you can read and continue them in the Sigterm app. Your
+  computer's name and which agents it has are sent too.
 
   Sessions can contain code and secrets. Likely keys and tokens are removed before upload, and
   you can leave folders out with  sigterm-sync exclude <folder>.
@@ -38,6 +40,15 @@ export async function doPair(args: string[]): Promise<void> {
     console.error('Usage: sigterm-sync pair <code>');
     process.exit(1);
   }
+  const server = (flag(args, 'server') ?? DEFAULT_SERVER).replace(/\/+$/, '');
+  const refusal = checkServer(server);
+  if (refusal) {
+    console.error(`✗ ${refusal}`);
+    process.exit(1);
+  }
+  if (!isOwnServer(server)) {
+    console.log(`\n  ! This is not Sigterm's own server: ${bold(server)}\n    Your sessions would be sent there. Only go on if you run that server yourself.`);
+  }
   if (!has(args, 'yes')) {
     if (!process.stdin.isTTY) {
       console.error('Pairing uploads your sessions to Sigterm. Run it in a terminal, or add --yes to agree.');
@@ -50,7 +61,6 @@ export async function doPair(args: string[]): Promise<void> {
     }
     console.log('');
   }
-  const server = (flag(args, 'server') ?? DEFAULT_SERVER).replace(/\/+$/, '');
   const name = flag(args, 'name') ?? hostname();
   const connect: Step = {
     doing: 'Pairing with Sigterm',

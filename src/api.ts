@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib';
+import { checkServer, plain } from './security.js';
 import { VERSION } from './version.js';
 
 export class ApiError extends Error {
@@ -47,6 +48,9 @@ export interface Api {
 }
 
 const call = async <T>(server: string, path: string, method: string, token: string | null, body?: unknown): Promise<T> => {
+  // The token is in every request: never over plain http, and never to an address with credentials.
+  const refusal = checkServer(server);
+  if (refusal) throw new ApiError(0, refusal);
   let response: Response;
   try {
     // Session text is repetitive and uplinks are slow: a big body goes gzipped (about 5x smaller).
@@ -64,10 +68,10 @@ const call = async <T>(server: string, path: string, method: string, token: stri
       signal: AbortSignal.timeout(120_000),
     });
   } catch (error) {
-    throw new ApiError(0, `cannot reach ${server}: ${(error as Error).message}`);
+    throw new ApiError(0, `cannot reach ${plain(server, 120)}: ${plain((error as Error).message)}`);
   }
   const text = await response.text();
-  if (!response.ok) throw new ApiError(response.status, text.slice(0, 300) || response.statusText);
+  if (!response.ok) throw new ApiError(response.status, plain(text) || plain(response.statusText));
   return (text ? JSON.parse(text) : undefined) as T;
 };
 
